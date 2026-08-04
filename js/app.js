@@ -37,7 +37,123 @@ window.addEventListener('load', () => {
 
   // Initial resolution setup (4:5)
   setRatio('4:5');
+
+  // Setup Canvas Touch Drag & Pinch Gestures
+  initCanvasTouchGestures();
+
+  // Initial mobile view setup
+  switchMobileTab('edit');
 });
+
+// Touch & Mouse Drag/Zoom Handler for Canvas
+function initCanvasTouchGestures() {
+  let isDragging = false;
+  let startX = 0;
+  let startY = 0;
+  let initialOffsetX = 0;
+  let initialOffsetY = 0;
+  let initialPinchDistance = 0;
+  let initialZoom = 1;
+
+  // Touch Start
+  canvas.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 1) {
+      isDragging = true;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      initialOffsetX = parseFloat(document.getElementById('imgOffsetX').value) || 0;
+      initialOffsetY = parseFloat(document.getElementById('imgOffsetY').value) || 0;
+    } else if (e.touches.length === 2) {
+      isDragging = false;
+      initialPinchDistance = getPinchDistance(e.touches);
+      initialZoom = parseFloat(document.getElementById('imgZoom').value) || 1;
+    }
+  }, { passive: false });
+
+  // Touch Move
+  canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault(); // Prevent scrolling page when interacting with canvas
+    if (e.touches.length === 1 && isDragging) {
+      const deltaX = e.touches[0].clientX - startX;
+      const deltaY = e.touches[0].clientY - startY;
+
+      // Calculate canvas scale factor to match screen size
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+
+      const newX = Math.round(initialOffsetX + (deltaX * scaleX));
+      const newY = Math.round(initialOffsetY + (deltaY * scaleY));
+
+      const inputX = document.getElementById('imgOffsetX');
+      const inputY = document.getElementById('imgOffsetY');
+
+      if (inputX && inputY) {
+        inputX.value = Math.max(-300, Math.min(300, newX));
+        inputY.value = Math.max(-300, Math.min(300, newY));
+        renderCanvas();
+      }
+    } else if (e.touches.length === 2) {
+      const currentPinchDistance = getPinchDistance(e.touches);
+      if (initialPinchDistance > 0) {
+        const scale = currentPinchDistance / initialPinchDistance;
+        const newZoom = Math.max(0.5, Math.min(2.5, initialZoom * scale));
+        const inputZoom = document.getElementById('imgZoom');
+        if (inputZoom) {
+          inputZoom.value = newZoom.toFixed(2);
+          renderCanvas();
+        }
+      }
+    }
+  }, { passive: false });
+
+  // Touch End
+  canvas.addEventListener('touchend', () => {
+    isDragging = false;
+    initialPinchDistance = 0;
+  });
+
+  // Mouse drag support for desktop live preview canvas dragging
+  canvas.addEventListener('mousedown', (e) => {
+    isDragging = true;
+    startX = e.clientX;
+    startY = e.clientY;
+    initialOffsetX = parseFloat(document.getElementById('imgOffsetX').value) || 0;
+    initialOffsetY = parseFloat(document.getElementById('imgOffsetY').value) || 0;
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!isDragging) return;
+    const deltaX = e.clientX - startX;
+    const deltaY = e.clientY - startY;
+
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+
+    const newX = Math.round(initialOffsetX + (deltaX * scaleX));
+    const newY = Math.round(initialOffsetY + (deltaY * scaleY));
+
+    const inputX = document.getElementById('imgOffsetX');
+    const inputY = document.getElementById('imgOffsetY');
+
+    if (inputX && inputY) {
+      inputX.value = Math.max(-300, Math.min(300, newX));
+      inputY.value = Math.max(-300, Math.min(300, newY));
+      renderCanvas();
+    }
+  });
+
+  window.addEventListener('mouseup', () => {
+    isDragging = false;
+  });
+}
+
+function getPinchDistance(touches) {
+  const dx = touches[0].clientX - touches[1].clientX;
+  const dy = touches[0].clientY - touches[1].clientY;
+  return Math.hypot(dx, dy);
+}
 
 // Load default sample photo
 function loadDefaultBackground() {
@@ -482,4 +598,182 @@ function downloadImage() {
   link.download = `feed_pemdes_tasahea_${timestamp}.png`;
   link.href = canvas.toDataURL('image/png', 1.0);
   link.click();
+  showToast('Gambar HD Berhasil Di-download!');
 }
+
+// Mobile Tab Switcher
+function switchMobileTab(tab) {
+  const appLayout = document.querySelector('.app-layout');
+  const tabEdit = document.getElementById('tabEdit');
+  const tabPreview = document.getElementById('tabPreview');
+
+  if (!appLayout) return;
+
+  if (tab === 'edit') {
+    appLayout.classList.add('mobile-view-edit');
+    appLayout.classList.remove('mobile-view-preview');
+    if (tabEdit) tabEdit.classList.add('active');
+    if (tabPreview) tabPreview.classList.remove('active');
+  } else {
+    appLayout.classList.add('mobile-view-preview');
+    appLayout.classList.remove('mobile-view-edit');
+    if (tabPreview) tabPreview.classList.add('active');
+    if (tabEdit) tabEdit.classList.remove('active');
+  }
+}
+
+// Accordion Section Toggle
+function toggleSection(headerElement) {
+  const section = headerElement.closest('.panel-section');
+  if (section) {
+    section.classList.toggle('collapsed');
+  }
+}
+
+// Reset Photo Transform
+function resetPhotoTransform() {
+  document.getElementById('imgZoom').value = 1;
+  document.getElementById('imgOffsetX').value = 0;
+  document.getElementById('imgOffsetY').value = 0;
+  renderCanvas();
+  showToast('Posisi & Zoom Foto Di-reset');
+}
+
+// Share Modal Operations
+function openShareModal() {
+  const modal = document.getElementById('shareModal');
+  if (modal) {
+    updateCaptionPreview();
+    modal.classList.add('active');
+  }
+}
+
+function closeShareModal() {
+  const modal = document.getElementById('shareModal');
+  if (modal) {
+    modal.classList.remove('active');
+  }
+}
+
+function closeShareModalOnBackdrop(e) {
+  if (e.target.classList.contains('modal-overlay')) {
+    closeShareModal();
+  }
+}
+
+// Auto-generated Instagram Caption Builder
+function generateCaptionText() {
+  const judul = document.getElementById('inputJudul').value;
+  const rawTanggal = document.getElementById('inputTanggal').value;
+  const tanggal = formatIndonesianDate(rawTanggal);
+  const lokasi = document.getElementById('inputLokasi').value;
+  const tagline = document.getElementById('inputTagline').value;
+  const namaDesa = document.getElementById('inputNamaDesa').value;
+  const kecKab = document.getElementById('inputKecKab').value;
+
+  return `${judul}
+
+📌 Informasi Kegiatan:
+📅 Tanggal: ${tanggal}
+📍 Lokasi: ${lokasi}
+
+"${tagline}"
+
+---
+🏛️ ${namaDesa}
+📍 ${kecKab}
+
+#PemdesTasahea #DesaTasahea #KolakaTimur #Tirawuta #InfoDesa #PemerintahDesa`;
+}
+
+function updateCaptionPreview() {
+  const textArea = document.getElementById('captionTextArea');
+  if (textArea) {
+    textArea.value = generateCaptionText();
+  }
+}
+
+// Copy Caption to Clipboard
+function copyCaptionText() {
+  const text = generateCaptionText();
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => {
+      showToast('Caption Instagram Berhasil Disalin!');
+    }).catch(() => {
+      fallbackCopyText(text);
+    });
+  } else {
+    fallbackCopyText(text);
+  }
+}
+
+function fallbackCopyText(text) {
+  const textArea = document.getElementById('captionTextArea');
+  if (textArea) {
+    textArea.select();
+    document.execCommand('copy');
+    showToast('Caption Instagram Berhasil Disalin!');
+  }
+}
+
+// Native Web Share API (Files + PNG share for Mobile)
+function shareNativeWebShare() {
+  if (!canvas) return;
+
+  canvas.toBlob((blob) => {
+    if (!blob) {
+      showToast('Gagal memproses gambar PNG');
+      return;
+    }
+
+    const file = new File([blob], 'feed_pemdes_tasahea.png', { type: 'image/png' });
+    const caption = generateCaptionText();
+
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({
+        title: 'Feed Pemdes Tasahea Studio',
+        text: caption,
+        files: [file]
+      }).then(() => {
+        showToast('Berhasil dibagikan!');
+        closeShareModal();
+      }).catch((err) => {
+        if (err.name !== 'AbortError') {
+          console.warn('Share error:', err);
+          showToast('Silakan gunakan opsi salin caption / WhatsApp');
+        }
+      });
+    } else if (navigator.share) {
+      // Fallback native share without direct file payload
+      navigator.share({
+        title: 'Feed Pemdes Tasahea Studio',
+        text: caption,
+        url: window.location.href
+      }).catch(() => {});
+    } else {
+      showToast('Gunakan tombol Salin Caption / WhatsApp di bawah');
+    }
+  }, 'image/png', 1.0);
+}
+
+// Share to WhatsApp
+function shareToWhatsApp() {
+  const caption = encodeURIComponent(generateCaptionText());
+  const waUrl = `https://api.whatsapp.com/send?text=${caption}`;
+  window.open(waUrl, '_blank');
+}
+
+// Floating Toast Notification
+function showToast(message) {
+  const toast = document.getElementById('toastBar');
+  const toastMsg = document.getElementById('toastMessage');
+  if (!toast || !toastMsg) return;
+
+  toastMsg.innerText = message;
+  toast.classList.add('show');
+
+  setTimeout(() => {
+    toast.classList.remove('show');
+  }, 3000);
+}
+

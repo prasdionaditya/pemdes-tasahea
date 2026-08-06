@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,12 +9,15 @@
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet">
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/styles.css">
 </head>
+
 <body>
 
   <!-- Header Navbar -->
@@ -39,10 +43,10 @@
 
   <!-- App Main Layout -->
   <div class="app-layout">
-    
+
     <!-- Sidebar Control Panel -->
     <div class="control-sidebar" id="controlSidebar">
-      
+
       <!-- 1. Rasio Feed -->
       <div class="panel-section active">
         <div class="section-header" onclick="toggleSection(this)">
@@ -61,112 +65,62 @@
         </div>
       </div>
 
-      <!-- 2. Pilihan Template -->
+      <!-- 2. Upload & Atur Foto / Video -->
       <div class="panel-section active">
         <div class="section-header" onclick="toggleSection(this)">
-          <span><i data-lucide="layout"></i> 2. Model Template Postingan</span>
-          <i data-lucide="chevron-down" class="accordion-chevron"></i>
-        </div>
-        <div class="section-content">
-          <div class="template-grid">
-            <div class="template-card active" id="tpl-berita" onclick="setTemplate('berita')">
-              <i data-lucide="newspaper"></i>
-              <span>Liputan Berita</span>
-            </div>
-            <div class="template-card" id="tpl-greeting" onclick="setTemplate('greeting')">
-              <i data-lucide="award"></i>
-              <span>Banner / Ucapan</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 3. Upload & Atur Foto -->
-      <div class="panel-section active">
-        <div class="section-header" onclick="toggleSection(this)">
-          <span><i data-lucide="image"></i> 3. Foto Kegiatan</span>
+          <span><i data-lucide="video"></i> 2. Media Kegiatan (Foto / Video)</span>
           <i data-lucide="chevron-down" class="accordion-chevron"></i>
         </div>
         <div class="section-content">
           <div class="form-group">
-            <label>Unggah Foto (JPG / PNG)</label>
+            <label>Unggah Foto/Video</label>
             <div class="upload-btn-box">
-              <i data-lucide="upload-cloud"></i> Pilih File Foto
-              <input type="file" id="imageInput" accept="image/*" onchange="handleImageUpload(event)">
+              <i data-lucide="upload-cloud"></i> Pilih File Foto / Video
+              <input type="file" id="imageInput" accept="image/*,video/*" onchange="handleMediaUpload(event)">
             </div>
           </div>
           <div class="touch-hint-box">
-            <i data-lucide="move"></i> Tips HP: Geser 1 jari di canvas untuk ubah posisi & cubit 2 jari untuk zoom.
-          </div>
-          <div class="grid-2">
-            <div class="form-group">
-              <label>Zoom Foto</label>
-              <input type="range" id="imgZoom" min="0.5" max="2.5" step="0.05" value="1" oninput="renderCanvas()">
-            </div>
-            <div class="form-group">
-              <label>Posisi Y (Vertikal)</label>
-              <input type="range" id="imgOffsetY" min="-300" max="300" step="5" value="0" oninput="renderCanvas()">
-            </div>
+            <i data-lucide="move"></i> Tips: Geser 1 jari/mouse di canvas untuk ubah posisi & cubit/scroll untuk zoom.
           </div>
           <div class="form-group">
-            <label>Posisi X (Horisontal)</label>
-            <input type="range" id="imgOffsetX" min="-300" max="300" step="5" value="0" oninput="renderCanvas()">
+            <label>Zoom Media</label>
+            <input type="range" id="imgZoom" min="0.5" max="2.5" step="0.05" value="1" oninput="renderCanvas()">
           </div>
-          <button class="btn btn-sm btn-secondary" onclick="resetPhotoTransform()" style="width: 100%; margin-top: 0.25rem;">
-            <i data-lucide="rotate-ccw" style="width: 14px; height: 14px;"></i> Reset Posisi & Zoom Foto
-          </button>
-        </div>
-      </div>
-
-      <!-- 4. Identitas Desa -->
-      <div class="panel-section active">
-        <div class="section-header" onclick="toggleSection(this)">
-          <span><i data-lucide="building"></i> 4. Identitas Pemdes Tasahea</span>
-          <i data-lucide="chevron-down" class="accordion-chevron"></i>
-        </div>
-        <div class="section-content">
-          <div class="form-group">
-            <label>Nama Pemdes / Lembaga</label>
-            <input type="text" id="inputNamaDesa" value="PEMERINTAH DESA TASAHEA" oninput="renderCanvas()">
-          </div>
-          <div class="form-group">
-            <label>Kecamatan & Kabupaten</label>
-            <input type="text" id="inputKecKab" value="Kecamatan Tirawuta | Kabupaten Kolaka Timur" oninput="renderCanvas()">
-          </div>
-          <div class="form-group">
-            <label>Custom Logo (Opsional)</label>
-            <div class="upload-btn-box">
-              <i data-lucide="shield"></i> Upload Logo PNG
-              <input type="file" id="logoInput" accept="image/*" onchange="handleLogoUpload(event)">
-            </div>
+          <div class="grid-2" style="margin-top: 0.25rem;">
+            <button class="btn btn-sm btn-secondary" onclick="resetPhotoTransform()">
+              <i data-lucide="rotate-ccw" style="width: 14px; height: 14px;"></i> Reset Media
+            </button>
+            <button class="btn btn-sm btn-secondary" id="btnTogglePlay" onclick="toggleVideoPlayback()" style="display: none;">
+              <i data-lucide="pause" id="iconPlayPause" style="width: 14px; height: 14px;"></i> <span id="textPlayPause">Pause Video</span>
+            </button>
           </div>
         </div>
       </div>
 
-      <!-- 5. Konten Postingan -->
+      <!-- 3. Konten Postingan -->
       <div class="panel-section active">
         <div class="section-header" onclick="toggleSection(this)">
-          <span><i data-lucide="file-edit"></i> 5. Isi Teks Postingan</span>
+          <span><i data-lucide="file-edit"></i> 3. Isi Teks Postingan</span>
           <i data-lucide="chevron-down" class="accordion-chevron"></i>
         </div>
         <div class="section-content">
           <div class="form-group">
             <label>Judul Utama Kegiatan</label>
-            <textarea id="inputJudul" rows="2" oninput="renderCanvas()">Musyawarah Perencanaan Pembangunan Desa (Musrenbangdes) Tasahea Tahun 2026</textarea>
+            <textarea id="inputJudul" rows="2" placeholder="Ketik Judul Utama Kegiatan..." oninput="renderCanvas()"></textarea>
           </div>
           <div class="grid-2">
             <div class="form-group">
               <label>Tanggal Pelaksanaan</label>
-              <input type="date" id="inputTanggal" value="2026-08-10" onchange="renderCanvas()" oninput="renderCanvas()">
+              <input type="date" id="inputTanggal" value="" onchange="renderCanvas()" oninput="renderCanvas()">
             </div>
             <div class="form-group">
               <label>Lokasi / Tempat</label>
-              <input type="text" id="inputLokasi" value="Balai Desa Tasahea" oninput="renderCanvas()">
+              <input type="text" id="inputLokasi" value="" placeholder="Contoh: Balai Desa Tasahea" oninput="renderCanvas()">
             </div>
           </div>
           <div class="form-group">
             <label>Sub-judul / Tagline Tambahan</label>
-            <input type="text" id="inputTagline" value="Mewujudkan Desa Tasahea yang Mandiri, Sejahtera, dan Berdaya Saing." oninput="renderCanvas()">
+            <input type="text" id="inputTagline" value="" placeholder="Contoh: Sub-judul / Tagline tambahan..." oninput="renderCanvas()">
           </div>
         </div>
       </div>
@@ -295,4 +249,5 @@
   <!-- Scripts -->
   <script src="js/app.js"></script>
 </body>
+
 </html>

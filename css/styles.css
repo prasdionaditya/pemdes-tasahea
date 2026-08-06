@@ -978,6 +978,28 @@ canvas:active {
   }
 }
 
+/* Desktop Dual Panel Layout Fix (Sidebar Left, Live Preview Right) */
+@media (min-width: 769px) {
+  .app-layout {
+    display: grid !important;
+    grid-template-columns: 420px 1fr !important;
+    height: calc(100vh - 67px) !important;
+    overflow: hidden !important;
+  }
+
+  .control-sidebar {
+    display: flex !important;
+    height: 100% !important;
+    overflow-y: auto !important;
+  }
+
+  .canvas-viewport {
+    display: flex !important;
+    height: 100% !important;
+    overflow-y: auto !important;
+  }
+}
+
 @media (max-width: 480px) {
   .share-grid {
     grid-template-columns: repeat(2, 1fr);

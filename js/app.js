@@ -1,36 +1,93 @@
 // State Management for Pemdes Tasahea Studio
 const state = {
-  ratio: '4:5', // Default to 4:5 portrait (best for Instagram)
-  template: 'berita', // 'berita', 'pengumuman', 'transparansi', 'greeting', 'minimalist'
+  ratio: '4:5', // Default to 4:5 portrait feed
+  template: 'official', // 'official' or 'minimalist'
+  mediaType: 'image', // 'image' or 'video'
   bgImage: null,
-  logoImage: null,
+  videoElement: null,
+  isVideoPlaying: false,
+  animationFrameId: null,
   zoom: 1,
   offsetX: 0,
-  offsetY: 0
+  offsetY: 0,
+  templatesLoaded: false
 };
 
-// Official Pemdes Tasahea Branding Palette (Navy Blue & Red Accent)
-const theme = {
-  primary: '#dc2626',      // Red Accent
-  primaryDark: '#b91c1c',  
-  secondary: '#1e3a8a',    // Navy Blue
-  bgGradStart: '#0f172a',
-  textAccent: '#ef4444',   // Light Red
-  cardBg: 'rgba(15, 23, 42, 0.94)'
+// Official Pemdes Tasahea Branding Defaults
+const brandingDefaults = {
+  namaDesa: 'PEMERINTAH DESA TASAHEA',
+  kecKab: 'Kecamatan Tirawuta | Kabupaten Kolaka Timur',
+  socialHandle: 'Pemdes Tasahea'
 };
 
 // Canvas DOM
 const canvas = document.getElementById('previewCanvas');
 const ctx = canvas.getContext('2d');
 
+// Image assets for official templates sent by user
+const templateImages = {
+  feed: new Image(),
+  story: new Image(),
+  processedFeed: null,
+  processedStory: null
+};
+
+let loadedTemplatesCount = 0;
+function onTemplateLoaded() {
+  loadedTemplatesCount++;
+  if (loadedTemplatesCount >= 2) {
+    processTemplates();
+    state.templatesLoaded = true;
+    renderCanvas();
+  }
+}
+
+templateImages.feed.crossOrigin = 'anonymous';
+templateImages.feed.src = 'images/template_feed.png';
+templateImages.feed.onload = onTemplateLoaded;
+
+templateImages.story.crossOrigin = 'anonymous';
+templateImages.story.src = 'images/template_story.png';
+templateImages.story.onload = onTemplateLoaded;
+
+// Pre-process user template images to create transparent photo cutout
+function processTemplates() {
+  try {
+    // 1. Process Feed Template (768 x 1024)
+    const feedImg = templateImages.feed;
+    const feedCanvas = document.createElement('canvas');
+    feedCanvas.width = feedImg.width;   // 768
+    feedCanvas.height = feedImg.height; // 1024
+    const fctx = feedCanvas.getContext('2d');
+
+    // Draw full template_feed.png
+    fctx.drawImage(feedImg, 0, 0);
+
+    // Clear ONLY inner photo region to transparent (X: 52, Y: 132, W: 664, H: 588)
+    // Layer order: RAW PHOTO > TEMPLATE FEED PNG > TEXT OVERLAY
+    fctx.clearRect(52, 132, 664, 588);
+
+    templateImages.processedFeed = feedCanvas;
+
+    // 2. Process Story Template (576 x 1024)
+    const storyImg = templateImages.story;
+    const storyCanvas = document.createElement('canvas');
+    storyCanvas.width = storyImg.width;   // 576
+    storyCanvas.height = storyImg.height; // 1024
+    const sctx = storyCanvas.getContext('2d');
+
+    sctx.drawImage(storyImg, 0, 0);
+    templateImages.processedStory = storyCanvas;
+  } catch (err) {
+    console.error('Error processing template overlays:', err);
+  }
+}
+
 // Initialize Icons & Event Listeners
 window.addEventListener('load', () => {
   if (window.lucide) {
     lucide.createIcons();
   }
-
-  // Generate official emblem logo for Pemdes Tasahea
-  generatePemdesTasaheaLogo();
 
   // Load sample background photo
   loadDefaultBackground();
@@ -61,8 +118,8 @@ function initCanvasTouchGestures() {
       isDragging = true;
       startX = e.touches[0].clientX;
       startY = e.touches[0].clientY;
-      initialOffsetX = parseFloat(document.getElementById('imgOffsetX').value) || 0;
-      initialOffsetY = parseFloat(document.getElementById('imgOffsetY').value) || 0;
+      initialOffsetX = state.offsetX || 0;
+      initialOffsetY = state.offsetY || 0;
     } else if (e.touches.length === 2) {
       isDragging = false;
       initialPinchDistance = getPinchDistance(e.touches);
@@ -72,27 +129,18 @@ function initCanvasTouchGestures() {
 
   // Touch Move
   canvas.addEventListener('touchmove', (e) => {
-    e.preventDefault(); // Prevent scrolling page when interacting with canvas
+    e.preventDefault();
     if (e.touches.length === 1 && isDragging) {
       const deltaX = e.touches[0].clientX - startX;
       const deltaY = e.touches[0].clientY - startY;
 
-      // Calculate canvas scale factor to match screen size
       const rect = canvas.getBoundingClientRect();
       const scaleX = canvas.width / rect.width;
       const scaleY = canvas.height / rect.height;
 
-      const newX = Math.round(initialOffsetX + (deltaX * scaleX));
-      const newY = Math.round(initialOffsetY + (deltaY * scaleY));
-
-      const inputX = document.getElementById('imgOffsetX');
-      const inputY = document.getElementById('imgOffsetY');
-
-      if (inputX && inputY) {
-        inputX.value = Math.max(-300, Math.min(300, newX));
-        inputY.value = Math.max(-300, Math.min(300, newY));
-        renderCanvas();
-      }
+      state.offsetX = Math.max(-300, Math.min(300, Math.round(initialOffsetX + (deltaX * scaleX))));
+      state.offsetY = Math.max(-300, Math.min(300, Math.round(initialOffsetY + (deltaY * scaleY))));
+      renderCanvas();
     } else if (e.touches.length === 2) {
       const currentPinchDistance = getPinchDistance(e.touches);
       if (initialPinchDistance > 0) {
@@ -113,13 +161,13 @@ function initCanvasTouchGestures() {
     initialPinchDistance = 0;
   });
 
-  // Mouse drag support for desktop live preview canvas dragging
+  // Mouse drag support for desktop live preview canvas
   canvas.addEventListener('mousedown', (e) => {
     isDragging = true;
     startX = e.clientX;
     startY = e.clientY;
-    initialOffsetX = parseFloat(document.getElementById('imgOffsetX').value) || 0;
-    initialOffsetY = parseFloat(document.getElementById('imgOffsetY').value) || 0;
+    initialOffsetX = state.offsetX || 0;
+    initialOffsetY = state.offsetY || 0;
   });
 
   window.addEventListener('mousemove', (e) => {
@@ -131,17 +179,9 @@ function initCanvasTouchGestures() {
     const scaleX = canvas.width / rect.width;
     const scaleY = canvas.height / rect.height;
 
-    const newX = Math.round(initialOffsetX + (deltaX * scaleX));
-    const newY = Math.round(initialOffsetY + (deltaY * scaleY));
-
-    const inputX = document.getElementById('imgOffsetX');
-    const inputY = document.getElementById('imgOffsetY');
-
-    if (inputX && inputY) {
-      inputX.value = Math.max(-300, Math.min(300, newX));
-      inputY.value = Math.max(-300, Math.min(300, newY));
-      renderCanvas();
-    }
+    state.offsetX = Math.max(-300, Math.min(300, Math.round(initialOffsetX + (deltaX * scaleX))));
+    state.offsetY = Math.max(-300, Math.min(300, Math.round(initialOffsetY + (deltaY * scaleY))));
+    renderCanvas();
   });
 
   window.addEventListener('mouseup', () => {
@@ -157,9 +197,9 @@ function getPinchDistance(touches) {
 
 // Load default sample photo
 function loadDefaultBackground() {
+  state.mediaType = 'image';
   const img = new Image();
   img.crossOrigin = 'anonymous';
-  // High quality sample photo of village community / gotong royong
   img.src = 'https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&w=1200&q=80';
   img.onload = () => {
     state.bgImage = img;
@@ -167,83 +207,102 @@ function loadDefaultBackground() {
   };
 }
 
-// Generate Official Emblem Logo for PEMDES TASAHEA
-function generatePemdesTasaheaLogo() {
-  const logoCanvas = document.createElement('canvas');
-  logoCanvas.width = 140;
-  logoCanvas.height = 140;
-  const lctx = logoCanvas.getContext('2d');
+// Handle Photo or Video File Upload
+function handleMediaUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
 
-  // Outer Shield Body (Navy Blue)
-  lctx.fillStyle = '#0f172a';
-  lctx.beginPath();
-  lctx.moveTo(70, 8);
-  lctx.lineTo(130, 38);
-  lctx.lineTo(130, 85);
-  lctx.bezierCurveTo(130, 120, 70, 134, 70, 134);
-  lctx.bezierCurveTo(70, 134, 10, 120, 10, 85);
-  lctx.lineTo(10, 38);
-  lctx.closePath();
-  lctx.fill();
+  const btnPlay = document.getElementById('btnTogglePlay');
 
-  // Outer Border (Red Accent)
-  lctx.strokeStyle = '#dc2626';
-  lctx.lineWidth = 6;
-  lctx.stroke();
+  if (file.type.startsWith('video/')) {
+    // Media is Video
+    state.mediaType = 'video';
 
-  // Inner Fill Banner (Red Accent Top)
-  lctx.fillStyle = '#dc2626';
-  lctx.beginPath();
-  lctx.moveTo(70, 16);
-  lctx.lineTo(122, 42);
-  lctx.lineTo(122, 60);
-  lctx.lineTo(18, 60);
-  lctx.lineTo(18, 42);
-  lctx.closePath();
-  lctx.fill();
+    if (!state.videoElement) {
+      state.videoElement = document.createElement('video');
+    }
 
-  // Center Emblem Symbol (Gold Star)
-  lctx.fillStyle = '#f59e0b';
-  drawStar(lctx, 70, 85, 5, 20, 9);
+    const video = state.videoElement;
+    video.autoplay = true;
+    video.loop = true;
+    video.muted = true;
+    video.playsInline = true;
 
-  // Inner Gold Ring
-  lctx.strokeStyle = '#f59e0b';
-  lctx.lineWidth = 3;
-  lctx.beginPath();
-  lctx.arc(70, 85, 26, 0, Math.PI * 2);
-  lctx.stroke();
+    const videoURL = URL.createObjectURL(file);
+    video.src = videoURL;
 
-  const logoImg = new Image();
-  logoImg.src = logoCanvas.toDataURL();
-  logoImg.onload = () => {
-    state.logoImage = logoImg;
-    renderCanvas();
-  };
+    video.onloadeddata = () => {
+      video.play().then(() => {
+        state.isVideoPlaying = true;
+        if (btnPlay) btnPlay.style.display = 'inline-flex';
+        startVideoLoop();
+      }).catch(err => {
+        console.warn('Video playback autoplay error:', err);
+      });
+    };
+  } else {
+    // Media is Image
+    state.mediaType = 'image';
+    stopVideoLoop();
+
+    if (btnPlay) btnPlay.style.display = 'none';
+
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      const img = new Image();
+      img.onload = () => {
+        state.bgImage = img;
+        renderCanvas();
+      };
+      img.src = evt.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
 }
 
-// Draw Star Helper
-function drawStar(ctx, cx, cy, spikes, outerRadius, innerRadius) {
-  let rot = Math.PI / 2 * 3;
-  let x = cx;
-  let y = cy;
-  let step = Math.PI / spikes;
+// Toggle Video Play/Pause
+function toggleVideoPlayback() {
+  if (state.mediaType !== 'video' || !state.videoElement) return;
 
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - outerRadius);
-  for (let i = 0; i < spikes; i++) {
-    x = cx + Math.cos(rot) * outerRadius;
-    y = cy + Math.sin(rot) * outerRadius;
-    ctx.lineTo(x, y);
-    rot += step;
+  const video = state.videoElement;
+  const icon = document.getElementById('iconPlayPause');
+  const text = document.getElementById('textPlayPause');
 
-    x = cx + Math.cos(rot) * innerRadius;
-    y = cy + Math.sin(rot) * innerRadius;
-    ctx.lineTo(x, y);
-    rot += step;
+  if (video.paused) {
+    video.play();
+    state.isVideoPlaying = true;
+    if (text) text.innerText = 'Pause Video';
+    if (icon) icon.setAttribute('data-lucide', 'pause');
+    startVideoLoop();
+  } else {
+    video.pause();
+    state.isVideoPlaying = false;
+    if (text) text.innerText = 'Play Video';
+    if (icon) icon.setAttribute('data-lucide', 'play');
+    stopVideoLoop();
+    renderCanvas();
   }
-  ctx.lineTo(cx, cy - outerRadius);
-  ctx.closePath();
-  ctx.fill();
+
+  if (window.lucide) lucide.createIcons();
+}
+
+// Continuous Animation Loop for Video Rendering
+function startVideoLoop() {
+  stopVideoLoop();
+  function loop() {
+    if (state.mediaType === 'video' && state.videoElement && !state.videoElement.paused) {
+      renderCanvas();
+      state.animationFrameId = requestAnimationFrame(loop);
+    }
+  }
+  state.animationFrameId = requestAnimationFrame(loop);
+}
+
+function stopVideoLoop() {
+  if (state.animationFrameId) {
+    cancelAnimationFrame(state.animationFrameId);
+    state.animationFrameId = null;
+  }
 }
 
 // Switch Canvas Aspect Ratio
@@ -258,11 +317,11 @@ function setRatio(ratio) {
   if (ratio === '9:16') {
     canvas.width = 1080;
     canvas.height = 1920;
-    document.getElementById('resBadge').innerText = '1080 x 1920 px (9:16)';
+    document.getElementById('resBadge').innerText = '1080 x 1920 px (9:16 Story)';
   } else {
     canvas.width = 1080;
-    canvas.height = 1350;
-    document.getElementById('resBadge').innerText = '1080 x 1350 px (4:5)';
+    canvas.height = 1440;
+    document.getElementById('resBadge').innerText = '1080 x 1440 px (4:5 Feed)';
   }
   renderCanvas();
 }
@@ -274,38 +333,6 @@ function setTemplate(tpl) {
   const targetCard = document.getElementById('tpl-' + tpl);
   if (targetCard) targetCard.classList.add('active');
   renderCanvas();
-}
-
-// Upload Image
-function handleImageUpload(e) {
-  const file = e.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = (evt) => {
-    const img = new Image();
-    img.onload = () => {
-      state.bgImage = img;
-      renderCanvas();
-    };
-    img.src = evt.target.result;
-  };
-  reader.readAsDataURL(file);
-}
-
-// Upload Custom Logo
-function handleLogoUpload(e) {
-  const file = e.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = (evt) => {
-    const img = new Image();
-    img.onload = () => {
-      state.logoImage = img;
-      renderCanvas();
-    };
-    img.src = evt.target.result;
-  };
-  reader.readAsDataURL(file);
 }
 
 // Helper to format ISO date string (YYYY-MM-DD) into readable Indonesian string
@@ -334,224 +361,167 @@ function formatIndonesianDate(dateStr) {
 
 // CORE CANVAS RENDERER
 function renderCanvas() {
+  if (!ctx) return;
   const w = canvas.width;
   const h = canvas.height;
 
-  const zoom = parseFloat(document.getElementById('imgZoom').value);
-  const offsetX = parseFloat(document.getElementById('imgOffsetX').value);
-  const offsetY = parseFloat(document.getElementById('imgOffsetY').value);
+  const zoom = parseFloat(document.getElementById('imgZoom').value) || 1;
+  const offsetX = state.offsetX || 0;
+  const offsetY = state.offsetY || 0;
 
-  const namaDesa = document.getElementById('inputNamaDesa').value.toUpperCase();
-  const kecKab = document.getElementById('inputKecKab').value;
   const judulText = document.getElementById('inputJudul').value;
-  const rawTanggal = document.getElementById('inputTanggal').value;
-  const tanggalText = formatIndonesianDate(rawTanggal);
-  const lokasiText = document.getElementById('inputLokasi').value;
-  const taglineText = document.getElementById('inputTagline').value;
 
-  // Clear Canvas
   ctx.clearRect(0, 0, w, h);
 
-  // 1. Draw Background Image
-  if (state.bgImage) {
+  if (state.ratio === '9:16') {
+    renderStoryCanvas(w, h, zoom, offsetX, offsetY);
+  } else {
+    renderFeedCanvas(w, h, judulText, zoom, offsetX, offsetY);
+  }
+}
+
+// Render Feed Template (4:5 Ratio)
+function renderFeedCanvas(w, h, judulText, zoom, offsetX, offsetY) {
+  const scaleX = w / 768;
+  const scaleY = h / 1024;
+
+  // 1. BASE NAVY BACKGROUND FILL
+  ctx.fillStyle = '#1B2B52';
+  ctx.fillRect(0, 0, w, h);
+
+  // Exact Photo Window Cutout Coordinates in template_feed.png (768 x 1024 base)
+  const photoX = 52 * scaleX;
+  const photoY = 132 * scaleY;
+  const photoW = 664 * scaleX;
+  const photoH = 588 * scaleY;
+
+  // 2. LAYER 1: RAW PHOTO / VIDEO (Drawn UNDERNEATH Template Feed PNG)
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(photoX, photoY, photoW, photoH);
+  ctx.clip();
+
+  let mediaSource = null;
+  let mediaW = 0, mediaH = 0;
+
+  if (state.mediaType === 'video' && state.videoElement && state.videoElement.readyState >= 2) {
+    mediaSource = state.videoElement;
+    mediaW = state.videoElement.videoWidth;
+    mediaH = state.videoElement.videoHeight;
+  } else if (state.bgImage) {
+    mediaSource = state.bgImage;
+    mediaW = state.bgImage.width;
+    mediaH = state.bgImage.height;
+  }
+
+  if (mediaSource && mediaW > 0 && mediaH > 0) {
+    const mediaRatio = mediaW / mediaH;
+    const boxRatio = photoW / photoH;
+    let renderW, renderH;
+
+    if (mediaRatio > boxRatio) {
+      renderH = photoH * zoom;
+      renderW = renderH * mediaRatio;
+    } else {
+      renderW = photoW * zoom;
+      renderH = renderW / mediaRatio;
+    }
+
+    const posX = photoX + (photoW - renderW) / 2 + (offsetX * scaleX);
+    const posY = photoY + (photoH - renderH) / 2 + (offsetY * scaleY);
+
+    ctx.drawImage(mediaSource, posX, posY, renderW, renderH);
+  } else {
+    // Placeholder inside frame if media not ready
+    ctx.fillStyle = '#162447';
+    ctx.fillRect(photoX, photoY, photoW, photoH);
+
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = `600 ${22 * scaleX}px "Plus Jakarta Sans", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('Pilih / Unggah Foto atau Video Kegiatan', photoX + photoW / 2, photoY + photoH / 2);
+  }
+  ctx.restore();
+
+  // 3. LAYER 2: TEMPLATE FEED PNG (Drawn directly ON TOP of Raw Photo / Video)
+  if (templateImages.processedFeed) {
+    ctx.drawImage(templateImages.processedFeed, 0, 0, w, h);
+  } else if (templateImages.feed && templateImages.feed.complete) {
+    ctx.drawImage(templateImages.feed, 0, 0, w, h);
+  }
+
+  // 4. LAYER 3: TEXT OVERLAY (LEFT-ALIGNED MARGIN MATCHING THE LOREM IPSUM TEMPLATE DESIGN)
+  if (judulText) {
     ctx.save();
-    const imgRatio = state.bgImage.width / state.bgImage.height;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `800 ${25 * scaleX}px "Outfit", sans-serif`;
+    ctx.textAlign = 'left';
+
+    const textLeftX = 52 * scaleX;       // Left aligned with white box frame left margin
+    const textStartY = 752 * scaleY;     // Top of text section below frame
+    const maxTextWidth = 664 * scaleX;   // Width matching the frame width
+
+    drawWrappedTextLeft(ctx, judulText, textLeftX, textStartY, maxTextWidth, 38 * scaleY);
+    ctx.restore();
+  }
+}
+
+// Render Story Template (9:16 Ratio) - PURE TEMPLATE OVERLAY WITHOUT POST TEXT
+function renderStoryCanvas(w, h, zoom, offsetX, offsetY) {
+  // 1. BASE DARK NAVY BACKGROUND FILL
+  ctx.fillStyle = '#101A36';
+  ctx.fillRect(0, 0, w, h);
+
+  const scaleX = w / 576;
+  const scaleY = h / 1024;
+
+  // 2. LAYER 1: RAW PHOTO OR VIDEO (Drawn UNDERNEATH Story Overlay)
+  let mediaSource = null;
+  let mediaW = 0, mediaH = 0;
+
+  if (state.mediaType === 'video' && state.videoElement && state.videoElement.readyState >= 2) {
+    mediaSource = state.videoElement;
+    mediaW = state.videoElement.videoWidth;
+    mediaH = state.videoElement.videoHeight;
+  } else if (state.bgImage) {
+    mediaSource = state.bgImage;
+    mediaW = state.bgImage.width;
+    mediaH = state.bgImage.height;
+  }
+
+  if (mediaSource && mediaW > 0 && mediaH > 0) {
+    ctx.save();
+    const mediaRatio = mediaW / mediaH;
     const canvasRatio = w / h;
     let renderW, renderH;
 
-    if (imgRatio > canvasRatio) {
+    if (mediaRatio > canvasRatio) {
       renderH = h * zoom;
-      renderW = renderH * imgRatio;
+      renderW = renderH * mediaRatio;
     } else {
       renderW = w * zoom;
-      renderH = renderW / imgRatio;
+      renderH = renderW / mediaRatio;
     }
 
-    const posX = (w - renderW) / 2 + offsetX;
-    const posY = (h - renderH) / 2 + offsetY;
+    const posX = (w - renderW) / 2 + (offsetX * scaleX);
+    const posY = (h - renderH) / 2 + (offsetY * scaleY);
 
-    ctx.drawImage(state.bgImage, posX, posY, renderW, renderH);
+    ctx.drawImage(mediaSource, posX, posY, renderW, renderH);
     ctx.restore();
-  } else {
-    // Navy Background Fallback
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, w, h);
   }
 
-  // 2. Render Template Selected
-  if (state.template === 'greeting') {
-    renderGreetingTemplate(w, h, theme, judulText, tanggalText, lokasiText, taglineText);
-  } else {
-    renderBeritaTemplate(w, h, theme, judulText, tanggalText, lokasiText, taglineText);
+  // 3. LAYER 2: STORY TEMPLATE FRAME PNG (Drawn directly ON TOP of Raw Photo / Video)
+  if (templateImages.processedStory) {
+    ctx.drawImage(templateImages.processedStory, 0, 0, w, h);
+  } else if (templateImages.story && templateImages.story.complete) {
+    ctx.drawImage(templateImages.story, 0, 0, w, h);
   }
 
-  // 3. Render Top Header Watermark (Navy & Red Branding for Pemdes Tasahea)
-  renderTopHeaderBranding(w, h, theme, namaDesa, kecKab);
+  // NO POST TEXT RENDERED FOR STORY MODE
 }
 
-// Top Header Branding Component
-function renderTopHeaderBranding(w, h, theme, namaDesa, kecKab) {
-  // Linear Gradient Header Overlay
-  const topGrad = ctx.createLinearGradient(0, 0, 0, 200);
-  topGrad.addColorStop(0, 'rgba(15, 23, 42, 0.95)');
-  topGrad.addColorStop(0.65, 'rgba(15, 23, 42, 0.7)');
-  topGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
-  ctx.fillStyle = topGrad;
-  ctx.fillRect(0, 0, w, 200);
-
-  // Top Red Accent Line
-  ctx.fillStyle = theme.primary; // Red Accent
-  ctx.fillRect(0, 0, w, 8);
-
-  // Logo Emblem Position
-  const logoSize = 72;
-  const logoX = 54;
-  const logoY = 40;
-
-  if (state.logoImage) {
-    ctx.drawImage(state.logoImage, logoX, logoY, logoSize, logoSize);
-  }
-
-  // Text Branding
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '800 25px "Outfit", sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText(namaDesa, logoX + logoSize + 18, logoY + 32);
-
-  ctx.fillStyle = theme.textAccent;
-  ctx.font = '700 16px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(kecKab, logoX + logoSize + 18, logoY + 58);
-}
-
-// Template 1: Liputan Berita & Dokumentasi
-function renderBeritaTemplate(w, h, theme, judulText, tanggalText, lokasiText, taglineText) {
-  // Bottom Dark Overlay
-  const bottomGrad = ctx.createLinearGradient(0, h * 0.3, 0, h);
-  bottomGrad.addColorStop(0, 'rgba(15, 23, 42, 0)');
-  bottomGrad.addColorStop(0.45, 'rgba(15, 23, 42, 0.75)');
-  bottomGrad.addColorStop(1, 'rgba(15, 23, 42, 0.98)');
-  ctx.fillStyle = bottomGrad;
-  ctx.fillRect(0, h * 0.3, w, h * 0.7);
-
-  const margin = 54;
-  let curY = h - 65;
-
-  // Tagline
-  if (taglineText) {
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = '400 18px "Plus Jakarta Sans", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(taglineText, margin, curY);
-    curY -= 38;
-  }
-
-  // Red Separator Bar
-  ctx.fillStyle = theme.primary;
-  ctx.fillRect(margin, curY - 24, w - (margin * 2), 3);
-
-  // Date & Location
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = '600 17px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(`📅  ${tanggalText}   📍  ${lokasiText}`, margin, curY - 36);
-  curY -= 70;
-
-  // Headline Title
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '800 38px "Outfit", sans-serif';
-  drawWrappedText(ctx, judulText, margin, curY, w - (margin * 2), 48, 'bottom');
-}
-
-// Template 2: Ucapan Hari Besar & Banner
-function renderGreetingTemplate(w, h, theme, judulText, tanggalText, lokasiText, taglineText) {
-  // Border Frame
-  ctx.strokeStyle = theme.primary;
-  ctx.lineWidth = 14;
-  ctx.strokeRect(30, 30, w - 60, h - 60);
-
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(46, 46, w - 92, h - 92);
-
-  // Dark Overlay
-  const grad = ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0, 'rgba(15, 23, 42, 0.7)');
-  grad.addColorStop(0.5, 'rgba(15, 23, 42, 0.5)');
-  grad.addColorStop(1, 'rgba(15, 23, 42, 0.96)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, w, h);
-
-  // Center Align
-  ctx.textAlign = 'center';
-
-  // Title
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '800 44px "Outfit", sans-serif';
-  drawWrappedTextCenter(ctx, judulText, w / 2, h / 2 - 20, w - 220, 56);
-
-  // Subtitle
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = '500 20px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(taglineText, w / 2, h - 170);
-
-  // Footer Date
-  ctx.fillStyle = theme.textAccent;
-  ctx.font = '700 16px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(`${lokasiText}, ${tanggalText}`, w / 2, h - 120);
-}
-
-// Template 5: Minimalist Watermark Frame
-function renderMinimalistTemplate(w, h, theme, judulText, tanggalText, lokasiText, taglineText) {
-  // Subtle Bottom Gradient
-  const grad = ctx.createLinearGradient(0, h * 0.55, 0, h);
-  grad.addColorStop(0, 'rgba(15, 23, 42, 0)');
-  grad.addColorStop(1, 'rgba(15, 23, 42, 0.95)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, h * 0.55, w, h * 0.45);
-
-  const margin = 50;
-
-  // Title Bottom
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '800 34px "Outfit", sans-serif';
-  let curY = drawWrappedText(ctx, judulText, margin, h - 120, w - (margin * 2), 44, 'bottom');
-
-  ctx.fillStyle = theme.textAccent;
-  ctx.font = '600 16px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(`${tanggalText} | ${lokasiText}`, margin, h - 60);
-}
-
-// Helper: Wrapped Text Left
-function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, anchor = 'top') {
-  const words = text.split(' ');
-  let line = '';
-  const lines = [];
-
-  for (let n = 0; n < words.length; n++) {
-    const testLine = line + words[n] + ' ';
-    const metrics = ctx.measureText(testLine);
-    if (metrics.width > maxWidth && n > 0) {
-      lines.push(line);
-      line = words[n] + ' ';
-    } else {
-      line = testLine;
-    }
-  }
-  lines.push(line);
-
-  let startY = y;
-  if (anchor === 'bottom') {
-    startY = y - (lines.length - 1) * lineHeight;
-  }
-
-  for (let i = 0; i < lines.length; i++) {
-    ctx.fillText(lines[i], x, startY + (i * lineHeight));
-  }
-
-  return startY + (lines.length * lineHeight);
-}
-
-// Helper: Wrapped Text Center
-function drawWrappedTextCenter(ctx, text, x, y, maxWidth, lineHeight) {
+// Helper: Wrapped Text Left Aligned
+function drawWrappedTextLeft(ctx, text, x, y, maxWidth, lineHeight) {
   const words = text.split(' ');
   let line = '';
   const lines = [];
@@ -571,24 +541,8 @@ function drawWrappedTextCenter(ctx, text, x, y, maxWidth, lineHeight) {
   for (let i = 0; i < lines.length; i++) {
     ctx.fillText(lines[i], x, y + (i * lineHeight));
   }
-}
 
-// Helper: Rounded Rect
-function drawRoundedRect(ctx, x, y, width, height, radius) {
-  if (typeof radius === 'number') {
-    radius = { tl: radius, tr: radius, br: radius, bl: radius };
-  }
-  ctx.beginPath();
-  ctx.moveTo(x + radius.tl, y);
-  ctx.lineTo(x + width - radius.tr, y);
-  ctx.quadraticCurveTo(x + width, y, x + width, y + radius.tr);
-  ctx.lineTo(x + width, y + height - radius.br);
-  ctx.quadraticCurveTo(x + width, y + height, x + width - radius.br, y + height);
-  ctx.lineTo(x + radius.bl, y + height);
-  ctx.quadraticCurveTo(x, y + height, x, y + height - radius.bl);
-  ctx.lineTo(x, y + radius.tl);
-  ctx.quadraticCurveTo(x, y, x + radius.tl, y);
-  ctx.closePath();
+  return y + (lines.length * lineHeight);
 }
 
 // Export HD PNG Image Download
@@ -630,13 +584,13 @@ function toggleSection(headerElement) {
   }
 }
 
-// Reset Photo Transform
+// Reset Photo / Video Transform
 function resetPhotoTransform() {
   document.getElementById('imgZoom').value = 1;
-  document.getElementById('imgOffsetX').value = 0;
-  document.getElementById('imgOffsetY').value = 0;
+  state.offsetX = 0;
+  state.offsetY = 0;
   renderCanvas();
-  showToast('Posisi & Zoom Foto Di-reset');
+  showToast('Posisi & Zoom Media Di-reset');
 }
 
 // Share Modal Operations
@@ -668,8 +622,6 @@ function generateCaptionText() {
   const tanggal = formatIndonesianDate(rawTanggal);
   const lokasi = document.getElementById('inputLokasi').value;
   const tagline = document.getElementById('inputTagline').value;
-  const namaDesa = document.getElementById('inputNamaDesa').value;
-  const kecKab = document.getElementById('inputKecKab').value;
 
   return `${judul}
 
@@ -680,8 +632,8 @@ function generateCaptionText() {
 "${tagline}"
 
 ---
-🏛️ ${namaDesa}
-📍 ${kecKab}
+🏛️ ${brandingDefaults.namaDesa}
+📍 ${brandingDefaults.kecKab}
 
 #PemdesTasahea #DesaTasahea #KolakaTimur #Tirawuta #InfoDesa #PemerintahDesa`;
 }
@@ -744,7 +696,6 @@ function shareNativeWebShare() {
         }
       });
     } else if (navigator.share) {
-      // Fallback native share without direct file payload
       navigator.share({
         title: 'Feed Pemdes Tasahea Studio',
         text: caption,
@@ -776,4 +727,3 @@ function showToast(message) {
     toast.classList.remove('show');
   }, 3000);
 }
-

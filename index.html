@@ -4,7 +4,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Pemdes Tasahea - Studio Template Feed Instagram Resmi</title>
+  <meta name="theme-color" content="#1b2b52">
+  <title>Pemdes Tasahea - Studio Template Sosial Media</title>
+  <link rel="icon" type="image/svg+xml" href="images/icon.svg">
+  <link rel="apple-touch-icon" href="images/icon.svg">
   <link rel="manifest" href="manifest.json">
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -28,7 +31,7 @@
       </div>
       <div class="brand-text">
         <h1>Pemdes <span>Tasahea</span> Studio</h1>
-        <p>Generator Feed Instagram Resmi Pemerintah Desa Tasahea</p>
+        <p>Template Media Sosial Resmi Pemerintah Desa Tasahea</p>
       </div>
     </div>
     <div class="header-actions">
@@ -105,7 +108,7 @@
         </div>
         <div class="section-content">
           <div class="form-group">
-            <label>Judul Utama Kegiatan</label>
+            <label>Judul Kegiatan</label>
             <textarea id="inputJudul" rows="2" placeholder="Ketik Judul Utama Kegiatan..." oninput="renderCanvas()"></textarea>
           </div>
           <div class="grid-2">
@@ -114,12 +117,12 @@
               <input type="date" id="inputTanggal" value="" onchange="renderCanvas()" oninput="renderCanvas()">
             </div>
             <div class="form-group">
-              <label>Lokasi / Tempat</label>
+              <label>Lokasi</label>
               <input type="text" id="inputLokasi" value="" placeholder="Contoh: Balai Desa Tasahea" oninput="renderCanvas()">
             </div>
           </div>
           <div class="form-group">
-            <label>Sub-judul / Tagline Tambahan</label>
+            <label>Sub-judul</label>
             <input type="text" id="inputTagline" value="" placeholder="Contoh: Sub-judul / Tagline tambahan..." oninput="renderCanvas()">
           </div>
         </div>
@@ -147,7 +150,7 @@
             <i data-lucide="share-2"></i> Bagikan Hasil
           </button>
           <button class="btn btn-danger" onclick="downloadImage()">
-            <i data-lucide="download"></i> Download HD
+            <i data-lucide="download"></i> Download
           </button>
         </div>
       </div>
@@ -188,12 +191,12 @@
         <button class="btn btn-share-primary" onclick="shareNativeWebShare()">
           <i data-lucide="send"></i>
           <div class="btn-share-text">
-            <strong>Bagikan via Aplikasi HP</strong>
+            <strong>Bagikan via Aplikasi</strong>
             <small>Kirim langsung ke Instagram, WhatsApp, Stories, dll.</small>
           </div>
         </button>
 
-        <div class="share-divider"><span>ATAU OPSIONAL LAIN</span></div>
+        <div class="share-divider"><span>ATAU OPSI LAIN</span></div>
 
         <!-- Social Action Grid -->
         <div class="share-grid">

@@ -36,7 +36,6 @@ let loadedTemplatesCount = 0;
 function onTemplateLoaded() {
   loadedTemplatesCount++;
   if (loadedTemplatesCount >= 2) {
-    processTemplates();
     state.templatesLoaded = true;
     renderCanvas();
   }
@@ -50,47 +49,18 @@ templateImages.story.crossOrigin = 'anonymous';
 templateImages.story.src = 'images/template_story.png';
 templateImages.story.onload = onTemplateLoaded;
 
-// Pre-process user template images to create transparent photo cutout
-function processTemplates() {
-  try {
-    // 1. Process Feed Template (768 x 1024)
-    const feedImg = templateImages.feed;
-    const feedCanvas = document.createElement('canvas');
-    feedCanvas.width = feedImg.width;   // 768
-    feedCanvas.height = feedImg.height; // 1024
-    const fctx = feedCanvas.getContext('2d');
-
-    // Draw full template_feed.png
-    fctx.drawImage(feedImg, 0, 0);
-
-    // Clear ONLY inner photo region to transparent (X: 52, Y: 132, W: 664, H: 588)
-    // Layer order: RAW PHOTO > TEMPLATE FEED PNG > TEXT OVERLAY
-    fctx.clearRect(52, 132, 664, 588);
-
-    templateImages.processedFeed = feedCanvas;
-
-    // 2. Process Story Template (576 x 1024)
-    const storyImg = templateImages.story;
-    const storyCanvas = document.createElement('canvas');
-    storyCanvas.width = storyImg.width;   // 576
-    storyCanvas.height = storyImg.height; // 1024
-    const sctx = storyCanvas.getContext('2d');
-
-    sctx.drawImage(storyImg, 0, 0);
-    templateImages.processedStory = storyCanvas;
-  } catch (err) {
-    console.error('Error processing template overlays:', err);
-  }
-}
-
 // Initialize Icons & Event Listeners
 window.addEventListener('load', () => {
   if (window.lucide) {
     lucide.createIcons();
   }
 
-  // Load sample background photo
-  loadDefaultBackground();
+  // Register Service Worker for PWA Offline Support
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js')
+      .then((reg) => console.log('[ServiceWorker] Registered successfully with scope:', reg.scope))
+      .catch((err) => console.warn('[ServiceWorker] Registration failed:', err));
+  }
 
   // Initial resolution setup (4:5)
   setRatio('4:5');
@@ -193,18 +163,6 @@ function getPinchDistance(touches) {
   const dx = touches[0].clientX - touches[1].clientX;
   const dy = touches[0].clientY - touches[1].clientY;
   return Math.hypot(dx, dy);
-}
-
-// Load default sample photo
-function loadDefaultBackground() {
-  state.mediaType = 'image';
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.src = 'https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&w=1200&q=80';
-  img.onload = () => {
-    state.bgImage = img;
-    renderCanvas();
-  };
 }
 
 // Handle Photo or Video File Upload
@@ -369,38 +327,79 @@ function renderCanvas() {
   const offsetX = state.offsetX || 0;
   const offsetY = state.offsetY || 0;
 
-  const judulText = document.getElementById('inputJudul').value;
-
   ctx.clearRect(0, 0, w, h);
 
   if (state.ratio === '9:16') {
     renderStoryCanvas(w, h, zoom, offsetX, offsetY);
   } else {
-    renderFeedCanvas(w, h, judulText, zoom, offsetX, offsetY);
+    renderFeedCanvas(w, h, zoom, offsetX, offsetY);
   }
 }
 
-// Render Feed Template (4:5 Ratio)
-function renderFeedCanvas(w, h, judulText, zoom, offsetX, offsetY) {
-  const scaleX = w / 768;
-  const scaleY = h / 1024;
+// Helper: Render Text Overlay for 4:5 Feed Mode in bottom navy space
+function renderFeedTextOverlay(ctx, scaleX, scaleY) {
+  const judul = document.getElementById('inputJudul').value.trim();
+  const tagline = document.getElementById('inputTagline').value.trim();
+  const rawTanggal = document.getElementById('inputTanggal').value;
+  const tanggal = formatIndonesianDate(rawTanggal);
+  const lokasi = document.getElementById('inputLokasi').value.trim();
 
-  // 1. BASE NAVY BACKGROUND FILL
+  if (!judul && !tagline && !tanggal && !lokasi) return;
+
+  ctx.save();
+  const leftX = 52 * scaleX;
+  const maxW = 664 * scaleX;
+  let currentY = 790 * scaleY;
+
+  // 1. Judul Kegiatan (Bold White)
+  if (judul) {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `800 ${23 * scaleX}px "Outfit", sans-serif`;
+    ctx.textAlign = 'left';
+    currentY = drawWrappedTextLeft(ctx, judul, leftX, currentY, maxW, 32 * scaleY);
+    currentY += 4 * scaleY;
+  }
+
+  // 2. Sub-judul / Tagline (Amber Gold)
+  if (tagline) {
+    ctx.fillStyle = '#FBBF24';
+    ctx.font = `600 ${15 * scaleX}px "Plus Jakarta Sans", sans-serif`;
+    ctx.textAlign = 'left';
+    currentY = drawWrappedTextLeft(ctx, tagline, leftX, currentY, maxW, 22 * scaleY);
+    currentY += 4 * scaleY;
+  }
+
+  // 3. Tanggal & Lokasi info (Light Slate Gray)
+  let infoParts = [];
+  if (tanggal) infoParts.push(`📅 ${tanggal}`);
+  if (lokasi) infoParts.push(`📍 ${lokasi}`);
+  
+  if (infoParts.length > 0) {
+    const infoText = infoParts.join('   |   ');
+    ctx.fillStyle = '#CBD5E1';
+    ctx.font = `600 ${13 * scaleX}px "Plus Jakarta Sans", sans-serif`;
+    ctx.textAlign = 'left';
+    drawWrappedTextLeft(ctx, infoText, leftX, currentY, maxW, 19 * scaleY);
+  }
+
+  ctx.restore();
+}
+
+// Render Feed Template (4:5 Ratio)
+function renderFeedCanvas(w, h, zoom, offsetX, offsetY) {
+  // 1. BASE ROYAL NAVY BACKGROUND FILL (Layer 1 - Bottom)
   ctx.fillStyle = '#1B2B52';
   ctx.fillRect(0, 0, w, h);
 
-  // Exact Photo Window Cutout Coordinates in template_feed.png (768 x 1024 base)
+  const scaleX = w / 768;
+  const scaleY = h / 1024;
+
   const photoX = 52 * scaleX;
   const photoY = 132 * scaleY;
   const photoW = 664 * scaleX;
   const photoH = 588 * scaleY;
 
-  // 2. LAYER 1: RAW PHOTO / VIDEO (Drawn UNDERNEATH Template Feed PNG)
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(photoX, photoY, photoW, photoH);
-  ctx.clip();
-
+  // 2. RAW PHOTO OR VIDEO (Layer 2 - Middle, UNDERNEATH Template Overlay)
   let mediaSource = null;
   let mediaW = 0, mediaH = 0;
 
@@ -415,6 +414,12 @@ function renderFeedCanvas(w, h, judulText, zoom, offsetX, offsetY) {
   }
 
   if (mediaSource && mediaW > 0 && mediaH > 0) {
+    ctx.save();
+    // Clip photo to upper region (Y: 0..720) so photo extends under top-left flower (Gambar 1!) without covering bottom text area
+    ctx.beginPath();
+    ctx.rect(photoX, 0, photoW, 720 * scaleY);
+    ctx.clip();
+
     const mediaRatio = mediaW / mediaH;
     const boxRatio = photoW / photoH;
     let renderW, renderH;
@@ -431,51 +436,28 @@ function renderFeedCanvas(w, h, judulText, zoom, offsetX, offsetY) {
     const posY = photoY + (photoH - renderH) / 2 + (offsetY * scaleY);
 
     ctx.drawImage(mediaSource, posX, posY, renderW, renderH);
-  } else {
-    // Placeholder inside frame if media not ready
-    ctx.fillStyle = '#162447';
-    ctx.fillRect(photoX, photoY, photoW, photoH);
-
-    ctx.fillStyle = '#94A3B8';
-    ctx.font = `600 ${22 * scaleX}px "Plus Jakarta Sans", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.fillText('Pilih / Unggah Foto atau Video Kegiatan', photoX + photoW / 2, photoY + photoH / 2);
+    ctx.restore();
   }
-  ctx.restore();
 
-  // 3. LAYER 2: TEMPLATE FEED PNG (Drawn directly ON TOP of Raw Photo / Video)
-  if (templateImages.processedFeed) {
-    ctx.drawImage(templateImages.processedFeed, 0, 0, w, h);
-  } else if (templateImages.feed && templateImages.feed.complete) {
+  // 3. TEMPLATE FEED PNG (Layer 3 - Drawn ON TOP of Photo so flowers overlap photo)
+  if (templateImages.feed && templateImages.feed.complete) {
     ctx.drawImage(templateImages.feed, 0, 0, w, h);
   }
 
-  // 4. LAYER 3: TEXT OVERLAY (LEFT-ALIGNED MARGIN MATCHING THE LOREM IPSUM TEMPLATE DESIGN)
-  if (judulText) {
-    ctx.save();
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = `800 ${25 * scaleX}px "Outfit", sans-serif`;
-    ctx.textAlign = 'left';
-
-    const textLeftX = 52 * scaleX;       // Left aligned with white box frame left margin
-    const textStartY = 752 * scaleY;     // Top of text section below frame
-    const maxTextWidth = 664 * scaleX;   // Width matching the frame width
-
-    drawWrappedTextLeft(ctx, judulText, textLeftX, textStartY, maxTextWidth, 38 * scaleY);
-    ctx.restore();
-  }
+  // 4. TEXT OVERLAY (Layer 4 - Rendered ON TOP of template navy bottom space)
+  renderFeedTextOverlay(ctx, scaleX, scaleY);
 }
 
-// Render Story Template (9:16 Ratio) - PURE TEMPLATE OVERLAY WITHOUT POST TEXT
+// Render Story Template (9:16 Ratio)
 function renderStoryCanvas(w, h, zoom, offsetX, offsetY) {
-  // 1. BASE DARK NAVY BACKGROUND FILL
-  ctx.fillStyle = '#101A36';
+  // 1. BASE ROYAL NAVY BACKGROUND FILL (Layer 1 - Bottom)
+  ctx.fillStyle = '#1B2B52';
   ctx.fillRect(0, 0, w, h);
 
   const scaleX = w / 576;
   const scaleY = h / 1024;
 
-  // 2. LAYER 1: RAW PHOTO OR VIDEO (Drawn UNDERNEATH Story Overlay)
+  // 2. RAW PHOTO OR VIDEO (Layer 2 - Middle, UNDERNEATH Template)
   let mediaSource = null;
   let mediaW = 0, mediaH = 0;
 
@@ -510,14 +492,10 @@ function renderStoryCanvas(w, h, zoom, offsetX, offsetY) {
     ctx.restore();
   }
 
-  // 3. LAYER 2: STORY TEMPLATE FRAME PNG (Drawn directly ON TOP of Raw Photo / Video)
-  if (templateImages.processedStory) {
-    ctx.drawImage(templateImages.processedStory, 0, 0, w, h);
-  } else if (templateImages.story && templateImages.story.complete) {
+  // 3. TEMPLATE STORY PNG (Layer 3 - TOPMOST, NOTHING OVERLAPS ON TOP)
+  if (templateImages.story && templateImages.story.complete) {
     ctx.drawImage(templateImages.story, 0, 0, w, h);
   }
-
-  // NO POST TEXT RENDERED FOR STORY MODE
 }
 
 // Helper: Wrapped Text Left Aligned

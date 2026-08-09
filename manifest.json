@@ -3,14 +3,16 @@
   "short_name": "PemdesTasahea",
   "description": "Generator Template Instagram Feed Resmi Pemerintah Desa Tasahea",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#090d16",
-  "theme_color": "#1e3a8a",
+  "background_color": "#0b1120",
+  "theme_color": "#1b2b52",
   "icons": [
     {
-      "src": "https://lucide.dev/logo.svg",
-      "sizes": "192x192",
-      "type": "image/svg+xml"
+      "src": "images/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
     }
   ]
 }

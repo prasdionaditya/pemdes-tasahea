@@ -243,6 +243,23 @@
     </div>
   </div>
 
+  <!-- Video Rendering Progress Loading Modal -->
+  <div class="render-overlay" id="renderOverlay">
+    <div class="render-card">
+      <div class="render-spinner">
+        <div class="spinner-ring"></div>
+        <i data-lucide="clapperboard"></i>
+      </div>
+      <h3>Rendering Video MP4</h3>
+      <p id="renderStatusText">Mengomposisi bingkai canvas, teks postingan & audio...</p>
+      
+      <div class="render-progress-wrapper">
+        <div class="render-progress-bar" id="renderProgressBar" style="width: 0%;"></div>
+      </div>
+      <div class="render-percentage" id="renderPercentageText">0%</div>
+    </div>
+  </div>
+
   <!-- Toast Notification Bar -->
   <div class="toast-bar" id="toastBar">
     <i data-lucide="check-circle-2"></i>

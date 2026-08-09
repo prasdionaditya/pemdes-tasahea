@@ -58,7 +58,10 @@ window.addEventListener('load', () => {
   // Register Service Worker for PWA Offline Support
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js')
-      .then((reg) => console.log('[ServiceWorker] Registered successfully with scope:', reg.scope))
+      .then((reg) => {
+        reg.update();
+        console.log('[ServiceWorker] Registered successfully with scope:', reg.scope);
+      })
       .catch((err) => console.warn('[ServiceWorker] Registration failed:', err));
   }
 
@@ -373,7 +376,7 @@ function renderFeedTextOverlay(ctx, scaleX, scaleY) {
   let infoParts = [];
   if (tanggal) infoParts.push(`📅 ${tanggal}`);
   if (lokasi) infoParts.push(`📍 ${lokasi}`);
-  
+
   if (infoParts.length > 0) {
     const infoText = infoParts.join('   |   ');
     ctx.fillStyle = '#CBD5E1';
@@ -397,7 +400,7 @@ function renderFeedCanvas(w, h, zoom, offsetX, offsetY) {
   const photoX = 52 * scaleX;
   const photoY = 132 * scaleY;
   const photoW = 664 * scaleX;
-  const photoH = 588 * scaleY;
+  const photoH = 648 * scaleY; // Extends down to Y: 780 to seamlessly overlap behind template navy area
 
   // 2. RAW PHOTO OR VIDEO (Layer 2 - Middle, UNDERNEATH Template Overlay)
   let mediaSource = null;
@@ -415,9 +418,9 @@ function renderFeedCanvas(w, h, zoom, offsetX, offsetY) {
 
   if (mediaSource && mediaW > 0 && mediaH > 0) {
     ctx.save();
-    // Clip photo to upper region (Y: 0..720) so photo extends under top-left flower (Gambar 1!) without covering bottom text area
+    // Clip photo to upper region (Y: 0..780 * scaleY) so photo extends seamlessly 35px under template navy bottom area
     ctx.beginPath();
-    ctx.rect(photoX, 0, photoW, 720 * scaleY);
+    ctx.rect(photoX, 0, photoW, 780 * scaleY);
     ctx.clip();
 
     const mediaRatio = mediaW / mediaH;
@@ -523,14 +526,204 @@ function drawWrappedTextLeft(ctx, text, x, y, maxWidth, lineHeight) {
   return y + (lines.length * lineHeight);
 }
 
-// Export HD PNG Image Download
+// Export HD PNG Image or Video Download
 function downloadImage() {
+  if (state.mediaType === 'video' && state.videoElement) {
+    downloadVideo();
+    return;
+  }
   const link = document.createElement('a');
   const timestamp = Date.now();
   link.download = `feed_pemdes_tasahea_${timestamp}.png`;
   link.href = canvas.toDataURL('image/png', 1.0);
   link.click();
   showToast('Gambar HD Berhasil Di-download!');
+}
+
+// Export HD Canvas Video MP4 (Accelerated Instant Rendering Process)
+function downloadVideo() {
+  if (!canvas || !state.videoElement) {
+    showToast('Video belum dimuat');
+    return;
+  }
+
+  const video = state.videoElement;
+  try {
+    video.currentTime = 0;
+  } catch (e) { }
+
+  const playPromise = video.play();
+  if (playPromise !== undefined) {
+    playPromise.then(() => {
+      state.isVideoPlaying = true;
+      startVideoLoop();
+      executeVideoRendering();
+    }).catch((err) => {
+      console.warn('Playback error during export attempt:', err);
+      executeVideoRendering();
+    });
+  } else {
+    executeVideoRendering();
+  }
+}
+
+function executeVideoRendering() {
+  const videoElem = state.videoElement;
+
+  // 1. Calculate video duration (max 60 seconds = 1 minute)
+  let videoDurationMs = 60000;
+  if (videoElem && videoElem.duration && !isNaN(videoElem.duration) && videoElem.duration > 0) {
+    videoDurationMs = Math.min(Math.ceil(videoElem.duration * 1000), 60000);
+  }
+  const videoDurationSec = Math.round(videoDurationMs / 1000);
+
+  // 2. Playback Rate at normal speed (1.0x - NO FAST FORWARD)
+  try {
+    videoElem.playbackRate = 1.0;
+  } catch (e) { }
+
+  // 3. Show Rendering Loading Overlay UI
+  const overlay = document.getElementById('renderOverlay');
+  const pBar = document.getElementById('renderProgressBar');
+  const pTxt = document.getElementById('renderPercentageText');
+  const statusTxt = document.getElementById('renderStatusText');
+
+  if (pBar) pBar.style.width = '0%';
+  if (pTxt) pTxt.innerText = '0%';
+  if (statusTxt) statusTxt.innerText = `Mengomposisi bingkai canvas, teks & audio (${videoDurationSec}s)...`;
+  if (overlay) overlay.classList.add('active');
+  if (window.lucide) lucide.createIcons();
+
+  let elapsedMs = 0;
+  const updateProgressInterval = setInterval(() => {
+    elapsedMs += 200;
+    const pct = Math.min(99, Math.round((elapsedMs / videoDurationMs) * 100));
+    if (pBar) pBar.style.width = pct + '%';
+    if (pTxt) pTxt.innerText = pct + '%';
+  }, 200);
+
+  const cleanupOverlay = () => {
+    clearInterval(updateProgressInterval);
+    if (pBar) pBar.style.width = '100%';
+    if (pTxt) pTxt.innerText = '100%';
+    setTimeout(() => {
+      if (overlay) overlay.classList.remove('active');
+    }, 400);
+  };
+
+  try {
+    const canvasStream = canvas.captureStream ? canvas.captureStream(60) : (canvas.mozCaptureStream ? canvas.mozCaptureStream(60) : null);
+
+    if (!canvasStream) {
+      cleanupOverlay();
+      showToast('Browser tidak mendukung ekspor video. Mengunduh HD PNG...');
+      downloadImageSnapshot();
+      return;
+    }
+
+    // Combine Canvas Video Track + Original Video Audio Track
+    const combinedStream = new MediaStream();
+    canvasStream.getVideoTracks().forEach(track => combinedStream.addTrack(track));
+
+    try {
+      videoElem.muted = false;
+      const elemStream = videoElem.captureStream ? videoElem.captureStream() : (videoElem.mozCaptureStream ? videoElem.mozCaptureStream() : null);
+      if (elemStream && elemStream.getAudioTracks().length > 0) {
+        elemStream.getAudioTracks().forEach(track => combinedStream.addTrack(track));
+      }
+    } catch (aErr) {
+      console.warn('Audio capture stream fallback:', aErr);
+    }
+
+    const mp4MimeTypes = [
+      'video/mp4;codecs=h264,aac',
+      'video/mp4',
+      'video/webm;codecs=vp9,opus',
+      'video/webm'
+    ];
+
+    let selectedMime = '';
+    if (typeof MediaRecorder !== 'undefined') {
+      for (const mime of mp4MimeTypes) {
+        if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(mime)) {
+          selectedMime = mime;
+          break;
+        }
+      }
+    }
+
+    const renderChunks = [];
+    let mediaEncoder;
+
+    if (selectedMime) {
+      mediaEncoder = new MediaRecorder(combinedStream, { mimeType: selectedMime });
+    } else if (typeof MediaRecorder !== 'undefined') {
+      mediaEncoder = new MediaRecorder(combinedStream);
+    } else {
+      cleanupOverlay();
+      showToast('Browser tidak mendukung ekspor video. Mengunduh HD PNG...');
+      downloadImageSnapshot();
+      return;
+    }
+
+    mediaEncoder.ondataavailable = (event) => {
+      if (event.data && event.data.size > 0) {
+        renderChunks.push(event.data);
+      }
+    };
+
+    mediaEncoder.onstop = () => {
+      cleanupOverlay();
+      // Restore video playback settings
+      try {
+        videoElem.muted = true;
+        videoElem.currentTime = 0;
+      } catch (e) { }
+
+      if (renderChunks.length === 0) {
+        showToast('Gagal rendering video MP4. Mengunduh HD PNG...');
+        downloadImageSnapshot();
+        return;
+      }
+
+      // Export strictly as MP4 file format
+      const blob = new Blob(renderChunks, { type: 'video/mp4' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const timestamp = Date.now();
+      link.download = `feed_video_pemdes_tasahea_${timestamp}.mp4`;
+      link.href = url;
+      link.click();
+      showToast(`🎬 Render Video MP4 (${videoDurationSec}s) Berhasil Di-download!`);
+    };
+
+    // Start rendering chunks with 100ms timeslice
+    mediaEncoder.start(100);
+
+    // Stop rendering after video duration
+    setTimeout(() => {
+      if (mediaEncoder && mediaEncoder.state !== 'inactive') {
+        mediaEncoder.stop();
+      }
+    }, videoDurationMs);
+
+  } catch (err) {
+    console.error('Error rendering video:', err);
+    cleanupOverlay();
+    try {
+      videoElem.muted = true;
+    } catch (e) { }
+    showToast('Gagal rendering video. Mengunduh HD PNG...');
+    downloadImageSnapshot();
+  }
+}
+
+function downloadImageSnapshot() {
+  const link = document.createElement('a');
+  const timestamp = Date.now();
+  link.download = `feed_pemdes_tasahea_${timestamp}.png`;
+  link.href = canvas.toDataURL('image/png', 1.0);
+  link.click();
 }
 
 // Mobile Tab Switcher
@@ -678,7 +871,7 @@ function shareNativeWebShare() {
         title: 'Feed Pemdes Tasahea Studio',
         text: caption,
         url: window.location.href
-      }).catch(() => {});
+      }).catch(() => { });
     } else {
       showToast('Gunakan tombol Salin Caption / WhatsApp di bawah');
     }

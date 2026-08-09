@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pemdes-tasahea-v9';
+const CACHE_NAME = 'pemdes-tasahea-v18';
 
 const STATIC_ASSETS = [
   './',
